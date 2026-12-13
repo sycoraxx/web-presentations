@@ -7,15 +7,14 @@
   <link rel="stylesheet" href="lib/reveal/reset.css">
   <link rel="stylesheet" href="lib/reveal/reveal.css">
   <link rel="stylesheet" href="lib/reveal/theme/white.css">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div class="reveal"><div class="slides">
 
 <!-- =============================================================== 1 TITLE -->
 <section class="title-slide" data-nofooter>
-  <div class="body" style="top:56px">
-    <img class="logo" src="figures/iith_logo.png" alt="Indian Institute of Technology Hyderabad" style="height:92px; width:auto; max-width:none; margin:0 0 34px 0;">
+  <div class="body">
     <h1>Event-Informed Masking<br>for Audio-JEPA</h1>
     <div class="subtitle">Choosing what a self-supervised audio model has to predict</div>
     <div class="rule"></div>
@@ -397,7 +396,7 @@
 <!-- =============================================================== 14 BASELINE -->
 <section>
   <div class="kicker">4 · Results</div>
-  <h2>Baseline check: the released checkpoint has low effective rank</h2>
+  <h2>Baseline check: the released model has low effective rank</h2>
   <div class="body">
     <div class="cols">
       <div>
@@ -430,7 +429,7 @@
 <!-- =============================================================== 15 MAIN RESULTS -->
 <section>
   <div class="kicker">4 · Results</div>
-  <h2>Event-informed targets improve event classification and tagging</h2>
+  <h2>Event-informed targets improve classification and tagging</h2>
   <div class="body">
     <table style="font-size:0.72em">
       <tr><th></th><th>ESC-50<br>linear</th><th>ESC-50<br>kNN</th><th>US8K<br>linear</th><th>US8K<br>kNN</th><th>DESED<br>segment F1</th><th>AudioSet<br>mAP</th></tr>
@@ -724,6 +723,8 @@
   const AUTHOR = '<b class="f-name">Supriyo Banerjea</b> <i class="f-roll">AI24MTECH12005</i>', SHORT = "Event-Informed Masking for Audio-JEPA";
   const slides = [...document.querySelectorAll(".reveal .slides > section")];
   slides.forEach((s, i) => {
+    s.insertAdjacentHTML("beforeend",
+      '<img class="corner-logo" src="figures/iith_mark.png" alt="IIT Hyderabad" style="height:56px; width:auto; max-width:none;">');
     if (s.hasAttribute("data-nofooter")) return;
     s.insertAdjacentHTML("beforeend",
       `<div class="footer"><span class="f-left">${AUTHOR}</span><span class="f-mid">${SHORT}</span>` +
