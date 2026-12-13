@@ -1,0 +1,13 @@
+#!/bin/sh
+# Rebuild the PDF of every deck touched by this commit and add it to the same commit.
+# Enabled with: git config core.hooksPath tools/hooks   (tools/setup.sh does this)
+cd "$(git rev-parse --show-toplevel)" || exit 1
+decks=$(git diff --cached --name-only --diff-filter=ACMR | grep '/' | grep -v '\.pdf$' | cut -d/ -f1 | sort -u)
+for d in $decks; do
+  [ -f "$d/index.html" ] || continue
+  if [ ! -x .venv/bin/python ]; then
+    echo "pre-commit: .venv missing; run tools/setup.sh" >&2; exit 1
+  fi
+  .venv/bin/python tools/make_pdf.py "$d" || { echo "pre-commit: PDF export failed for $d" >&2; exit 1; }
+  git add "$d/$d.pdf"
+done
