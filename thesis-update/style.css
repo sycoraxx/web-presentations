@@ -8,8 +8,13 @@
 @font-face { font-family: "Source Serif 4"; font-weight: 700; src: url(lib/fonts/source-serif-4-latin-700-normal.woff2) format("woff2"); }
 
 :root {
-  --navy: #1f3a5f;
-  --navy-light: #e8eef5;
+  /* IIT Hyderabad palette, sampled from the institute logo */
+  --navy: #2E3192;        /* IITH indigo */
+  --navy-light: #ECEDF7;
+  --iith-red: #EF4023;    /* sun */
+  --iith-orange: #F15C25;
+  --iith-amber: #FAA61D;
+  --iith-yellow: #FFCB0E;
   --ink: #1d1d1f;
   --muted: #5f6670;
   --rule: #d5dbe3;
@@ -22,7 +27,7 @@
   --r-main-font-size: 27px;
   --r-main-color: var(--ink);
   --r-heading-color: var(--navy);
-  --r-link-color: var(--random);
+  --r-link-color: var(--iith-orange);
 }
 
 /* ---------- slide frame ---------- */
@@ -36,12 +41,12 @@
 }
 .reveal .kicker {
   position: absolute; top: 4px; left: 52px; font-size: 0.52em; letter-spacing: 0.12em;
-  text-transform: uppercase; color: var(--muted); font-weight: 600;
+  text-transform: uppercase; color: var(--iith-orange); font-weight: 600;
 }
 .reveal h3 { font-size: 0.92em; font-weight: 600; text-transform: none; margin: 0.2em 0 0.35em; }
 .reveal .footer {
   position: absolute; left: 52px; right: 52px; bottom: 0; height: 30px; display: flex;
-  font-size: 0.5em; color: var(--muted); line-height: 30px; border-top: 1px solid var(--rule);
+  font-size: 0.5em; color: var(--muted); line-height: 30px; border-top: 2px solid var(--iith-amber);
 }
 .reveal .footer span { white-space: nowrap; }
 .reveal .footer .f-left { flex: 0 0 34%; }
@@ -77,10 +82,10 @@
 .reveal .block { margin: 0.45em 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
 .reveal .block > .bt { background: var(--navy); color: #fff; font-weight: 600; padding: 3px 12px; font-size: 0.85em; }
 .reveal .block > .bb { background: var(--navy-light); padding: 6px 12px; font-size: 0.86em; }
-.reveal .block.alert > .bt { background: #b5481a; }
-.reveal .block.alert > .bb { background: #fbeee6; }
-.reveal .block.example > .bt { background: #3d6b4f; }
-.reveal .block.example > .bb { background: #eaf2ec; }
+.reveal .block.alert > .bt { background: var(--iith-red); }
+.reveal .block.alert > .bb { background: #FDEDE8; }
+.reveal .block.example > .bt { background: var(--iith-amber); color: var(--ink); }
+.reveal .block.example > .bb { background: #FFF5E3; }
 .reveal .block.plain > .bt { background: #6b7280; }
 .reveal .block.plain > .bb { background: #f3f4f6; }
 .reveal .block p { margin: 0.15em 0; }
@@ -91,7 +96,7 @@
 .reveal table thead th, .reveal table tr:first-child th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-weight: 600; }
 .reveal table tr:last-child td { border-bottom: 2px solid var(--ink); }
 .reveal table td:first-child, .reveal table th:first-child { text-align: left; }
-.reveal table tr.hl td { background: #fff1e8; }
+.reveal table tr.hl td { background: #FFF3DC; }
 .reveal table tr.delta td { border-top: 1px solid var(--rule); font-style: italic; }
 
 /* ---------- math ---------- */
@@ -107,7 +112,9 @@
   text-transform: none; line-height: 1.12; margin: 0 0 0.35em; letter-spacing: -0.01em;
 }
 .reveal .title-slide .subtitle { font-family: var(--r-heading-font); font-style: italic; font-size: 1.0em; color: #34495e; }
-.reveal .title-slide .rule { height: 3px; background: var(--navy); width: 120px; margin: 1.1em 0; }
+.reveal .title-slide .rule { height: 6px; width: 240px; margin: 1.1em 0;
+  background: linear-gradient(90deg, var(--iith-yellow) 0 25%, var(--iith-amber) 25% 50%, var(--iith-orange) 50% 75%, var(--iith-red) 75% 100%); }
+.reveal .title-slide .logo { height: 92px; margin: 0 0 34px 0; display: block; }
 .reveal .title-slide .who { font-size: 0.92em; line-height: 1.5; }
 
 /* ---------- pipeline diagram ---------- */
