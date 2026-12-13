@@ -129,3 +129,12 @@
 .reveal .refs p { margin: 0 0 0.45em; break-inside: avoid; padding-left: 1.2em; text-indent: -1.2em; }
 .reveal table.text td, .reveal table.text th { text-align: left; }
 .reveal .figwrap { width: 73%; margin: 0 auto; }
+
+/* Slide transition: reveal.js fast fade (config) + content rising gently into place; titles stay put */
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.reveal .slides section.present > .body { animation: rise-in 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .reveal .slides section.present > .body { animation: none; } }
+html.reveal-print .reveal section > .body { animation: none !important; }
+/* Fade-through instead of cross-fade: the outgoing slide clears quickly, the incoming one fades in just after */
+.reveal .slides > section:not(.present) { transition-duration: 120ms !important; transition-delay: 0ms !important; }
+.reveal .slides > section.present { transition-duration: 380ms !important; transition-delay: 90ms !important; }

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="lib/reveal/reset.css">
   <link rel="stylesheet" href="lib/reveal/reveal.css">
   <link rel="stylesheet" href="lib/reveal/theme/white.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="reveal"><div class="slides">
@@ -732,7 +732,7 @@
   Reveal.initialize({
     width: 1280, height: 720, margin: 0.04, center: false,
     hash: true, progress: true, slideNumber: false, controls: false,
-    transition: "none", backgroundTransition: "none",
+    transition: "fade", transitionSpeed: "fast", backgroundTransition: "fade",
     katex: {
       local: "lib/katex",
       delimiters: [{ left: "$$", right: "$$", display: true }, { left: "\\(", right: "\\)", display: false }],
