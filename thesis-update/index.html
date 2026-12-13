@@ -35,16 +35,22 @@
   <div class="body">
     <ul>
       <li>Goal: one pretrained audio encoder, used frozen, that supports classifying and tagging everyday sounds, locating them in time, and learning new classes from a few examples.</li>
-      <li>Labels with onset and offset times are expensive: AudioSet-Strong, the largest such set, has about 100k clips. Self-supervised pretraining needs no labels; this thesis asks whether a small strongly labelled set can still help it, by steering what the model predicts.</li>
-      <li>The label of an environmental clip usually names a sound source (dog bark, siren, engine). The acoustic background (street, room, wind) is shared by many labels.</li>
-      <li>Speech and music are outside the scope of this thesis.</li>
+      <li>Labels with onset and offset times are expensive, so the encoder should be pretrained without labels. A masked-prediction model learns only from the parts of the input it is asked to predict.</li>
+      <li>The label of an environmental clip usually names a sound source (dog bark, siren, engine), while the background (street, room, wind) is shared by many labels. Speech and music are out of scope.</li>
     </ul>
-    <div class="block" style="margin-top:0.9em">
+    <div class="block" style="margin-top:0.6em">
       <div class="bt">Research question</div>
-      <div class="bb">A masked-prediction model learns only from the parts of the input it is asked to predict. Does it learn better representations of environmental sound if those parts are chosen according to <i>what is sounding</i>, favouring sound events over background?</div>
+      <div class="bb">Does biasing JEPA prediction targets toward foreground events improve environmental audio representations?</div>
+    </div>
+    <div class="block plain">
+      <div class="bt">How the question is tested</div>
+      <div class="bb">
+        <p>1. Upper bound: foreground timing from an event detector (EPN) trained on AudioSet-Strong labels. Its training set holds 88 % of our pretraining clips, so on them its timing is close to the human labels.</p>
+        <p>2. Zero labels: the same sampler driven by label-free priors (loudness, spectral flux, per-band excess energy). The gap to the upper bound measures how much of the gain needs labels. So far: loudness.</p>
+      </div>
     </div>
   </div>
-  <aside class="notes">1:00 (1:20). Class labels name sources, and backgrounds are shared across classes, so the content of the prediction targets could matter. The strong labels are used only to build the prior that steers the masks.</aside>
+  <aside class="notes">1:00 (1:20). The question is about the masking principle. The EPN is not the proposed method: it is a deliberately strong, label-trained proxy for foreground timing, giving an upper bound. The label-free priors tell us how much of that gain we keep with zero labels.</aside>
 </section>
 
 <!-- =============================================================== 3 SSL FAMILIES -->
@@ -225,7 +231,7 @@
     </ol>
     <div class="block">
       <div class="bt">Hypothesis</div>
-      <div class="bb">Shifting targets from background toward sound events, while keeping them random, shifts the learning signal toward events and gives more event-discriminative features. A frame-level detector trained on AudioSet-Strong can supply the prior on <i>when</i> events occur.</div>
+      <div class="bb">Shifting targets from background toward foreground events, while keeping them random, shifts the learning signal toward events and gives more event-discriminative features. We measure the effect first with a near-oracle timing prior (the EPN), then ask how much of it label-free priors recover.</div>
     </div>
     <p class="tiny">Constraints on the sampler: it stays stochastic (collapse risk, slide 5), nothing else in Audio-JEPA changes, and it reduces exactly to (5) when no event is detected.</p>
   </div>
@@ -235,7 +241,7 @@
 <!-- =============================================================== 10 EPN -->
 <section>
   <div class="kicker">3 · Approach</div>
-  <h2>Step 1: an event prior network (EPN) for timing</h2>
+  <h2>Step 1: an upper-bound proxy for foreground timing</h2>
   <div class="body">
     <div class="pipe">
       <div class="n">audio</div><div class="a">&rarr;</div>
@@ -246,7 +252,7 @@
     </div>
     <div class="cols">
       <div class="small">
-        <p>The EPN is a published frame-level sound event detector: an EfficientAT MobileNet (3.8 M parameters) pretrained on AudioSet weak labels, then trained on AudioSet-Strong (447 classes). For frame \(n\) it outputs</p>
+        <p>The event prior network (EPN) is a published frame-level detector: an EfficientAT MobileNet (3.8 M parameters) pretrained on AudioSet weak labels, then trained on AudioSet-Strong (447 classes). We use it as an upper-bound proxy for foreground timing. For frame \(n\) it outputs</p>
         $$p_c(n)\in[0,1],\qquad c=1,\dots,447,\qquad n=1,\dots,250\ \ (40\ \text{ms}).$$
         <p>Foreground activity is how far each class rises above its own floor in the clip:</p>
         $$F(n) = \sum_{c=1}^{447}\max\big(0,\ p_c(n) - q_{0.1}(p_c)\big), \tag{6}$$
@@ -340,7 +346,7 @@
         <ul>
           <li><span class="rnd">uniform</span>: rule (5), the baseline</li>
           <li><span class="ev">event-informed</span>: rule (7)</li>
-          <li><span class="en">energy-only</span> (control): (7) with \(\hat s_t\) = column loudness, min-max scaled over \(t\); gate \(u\) still from the EPN</li>
+          <li><span class="en">energy-only</span> (first label-free prior): (7) with \(\hat s_t\) = column loudness, min-max scaled over \(t\); gate \(u\) still from the EPN</li>
           <li><span class="rel">released</span>: Audio-JEPA ViT-B (AudioSet-2M)</li>
         </ul>
       </div>
@@ -425,7 +431,7 @@
 <!-- =============================================================== 16 LOUDNESS -->
 <section>
   <div class="kicker">4 · Results</div>
-  <h2>Control: loudness explains part of the gain</h2>
+  <h2>Zero-label prior: loudness recovers part of the gain</h2>
   <div class="body">
     <div class="cols">
       <div>
@@ -442,7 +448,7 @@
       </div>
       <div>
         <ul class="small">
-          <li>On ESC-50, loudness-based targets give about 70 % of the event-informed gain, with labels entering only through the gate \(u\).</li>
+          <li>On ESC-50, the loudness prior recovers about 70 % of the upper-bound gain, with labels entering only through the gate \(u\).</li>
           <li>On AudioSet, energy-only matches uniform, while event-informed gains 0.83 mAP.</li>
           <li>Event-informed is ahead of energy-only on all six measures, by 0.85 to 3.0 points (one seed).</li>
           <li>Energy-only masks are at least as concentrated (Jaccard distance 0.53 vs. 0.56) and put almost as many targets on labelled events (81.0 % vs. 82.4 %), yet differ downstream. What separates the two samplers is not yet isolated.</li>
@@ -507,7 +513,7 @@
         <h3>Findings (one pretraining seed)</h3>
         <ol style="font-size:0.88em">
           <li>Changing only the sampler, to the EPN-weighted rule, improved ESC-50 (+6.0 linear, +9.9 kNN), AudioSet tagging (+0.83 mAP) and few-shot ESC-50 (+4 to +7 points, paired). Which property of the sampler causes this is still open.</li>
-          <li>Loudness explains part of the ESC-50 gain; the EPN-based sampler is ahead of the loudness-based one on all six measures.</li>
+          <li>A label-free loudness prior recovers about 70 % of the ESC-50 gain but none of the AudioSet gain; the EPN upper bound is ahead on all six measures.</li>
           <li>At \(\beta=(3,1.5)\) there is no sign of collapse: at the end of training, effective rank is higher than with uniform targets.</li>
           <li>Our recipe gives a far stronger baseline than the released checkpoint; the cause is not isolated.</li>
         </ol>
@@ -516,7 +522,7 @@
         <h3>Limitations</h3>
         <ul style="font-size:0.88em">
           <li>One pretraining seed per model.</li>
-          <li>Weak supervision: the EPN learned from AudioSet weak labels and AudioSet-Strong, and 88 % of our pretraining clips are in its training set, so their masks are close to label-derived. The low-label setting of slide 2 is not tested yet.</li>
+          <li>The EPN runs are weakly supervised by design (upper bound). Only one label-free prior has been tested, and it still uses the EPN gate.</li>
           <li>The localisation goal was not met: no gain on DESED. No gain under device shift either.</li>
           <li>The shuffled-prior control is missing.</li>
           <li>Small scale: 113k clips and a ViT-S.</li>
@@ -530,21 +536,22 @@
 <!-- =============================================================== 20 NEXT -->
 <section>
   <div class="kicker">5 · Next steps</div>
-  <h2>Next: confirm, isolate, then improve the prior</h2>
+  <h2>Next: confirm, then close the gap with zero labels</h2>
   <div class="body">
-    <ol>
-      <li>Confirm: two more pretraining seeds for uniform, event-informed and energy-only (six runs, about 15 hours on our 4 GPUs; the shuffled control adds one more run).</li>
-      <li>Isolate the cause:
-        <ul class="small">
-          <li>shuffled-prior control: same concentration, wrong times</li>
-          <li>a label-free prior: loudness or spectral flux with a label-free gate</li>
-          <li>per-class DESED and UrbanSound8K analysis, long vs. short sounds (no new training)</li>
+    <ol class="small">
+      <li>Confirm: two more pretraining seeds for uniform, event-informed and energy-only (six runs, about 15 hours on our 4 GPUs).</li>
+      <li>Zero-label priors, each with a label-free gate \(u=\mathbb 1[\max_t a_t>\kappa']\) on its own activity \(a_t\), normalised as in (7):
+        <ul>
+          <li>loudness: \(a_t=\frac{1}{8}\sum_b \bar m_{t,b}\) (current energy-only, gate replaced)</li>
+          <li>spectral flux: \(a_t=\sum_b\max\big(0,\ \bar m_{t,b}-\bar m_{t-1,b}\big)\)</li>
+          <li>per-band excess energy, the label-free analogue of (6): \(a_t=\sum_b\max\big(0,\ \bar m_{t,b}-q_{0.1}(\bar m_{\cdot,b})\big)\), with \(q_{0.1}\) over the 16 columns of the clip</li>
         </ul></li>
-      <li>Improve the prior: a new EPN distilled from strong labels and a teacher ensemble, trained to ignore recording level (objective in the appendix). The current EPN changes its activity by 16 % under a slow ±10 dB envelope, and clicks raise a background column above the level of true events.</li>
+      <li>Isolate: a shuffled-prior control (same concentration, wrong times) and a per-class DESED and UrbanSound8K analysis, long vs. short sounds.</li>
+      <li>Raise the upper bound: a level-invariant EPN distilled from strong labels and a teacher ensemble (appendix). The current one changes its activity by 16 % under a slow ±10 dB envelope.</li>
       <li>Then: finer time tokens (160 ms) for detection; AudioSet-2M.</li>
     </ol>
   </div>
-  <aside class="notes">0:35 (17:35). First confirm with seeds, then isolate with the shuffled and label-free controls, and only then invest in a better prior.</aside>
+  <aside class="notes">0:35 (17:35). First confirm with seeds. Then the main question for the thesis: how much of the upper-bound gain the label-free priors recover. The per-band excess energy is the label-free counterpart of the EPN's floor rule.</aside>
 </section>
 
 <!-- =============================================================== 21 THANKS -->
@@ -560,12 +567,12 @@
   <div class="kicker">Appendix</div>
   <h2>Anticipated questions</h2>
   <div class="body">
-    <table class="text" style="font-size:0.7em; width:100%">
+    <table class="text" style="font-size:0.64em; width:100%">
       <tr><th style="width:30%">question</th><th>short answer</th></tr>
       <tr><td>Why only one pretraining seed?</td><td>Each run takes about 2.5 h on our 4 GPUs, and the runs so far went into the main comparison and the loudness control. Pretraining-seed variance is the largest unknown in these results; seed runs and the shuffled control (about 17 h) come first.</td></tr>
       <tr><td>Moving targets onto events also moves the encoder's input toward background. Which effect helps?</td><td>We cannot separate them yet. 12 % of the most active columns are fully hidden, so the encoder must sometimes infer an event from its surroundings alone.</td></tr>
-      <tr><td>Why not use the EPN's own embeddings?</td><td>The question is the masking principle, with the EPN as a stand-in for any event prior. The EPN is supervised on AudioSet labels and would likely score well; a probe on its embeddings is planned as a reference.</td></tr>
-      <tr><td>Is this still self-supervised?</td><td>Not fully: labels enter through the mask prior. The loudness-based sampler, which needs no labels for timing, already recovers part of the ESC-50 gain; a fully label-free prior is planned.</td></tr>
+      <tr><td>Why not use the EPN's own embeddings?</td><td>The EPN is a label-trained upper-bound proxy for foreground timing, not the proposed method. The question is whether biasing targets toward foreground helps, and the label-free priors measure how much of the gain survives with zero labels. A probe on EPN embeddings is a useful reference but answers a different question.</td></tr>
+      <tr><td>Is this still self-supervised?</td><td>The EPN runs are weakly supervised by design, as the upper bound. The method is meant to run on a label-free prior: loudness already recovers about 70 % of the ESC-50 gain (its gate still uses the EPN), and flux and per-band excess energy come next.</td></tr>
       <tr><td>Would any concentrated mask do?</td><td>Energy-only is at least as concentrated and does worse on all six measures. The shuffled-prior control will settle it.</td></tr>
       <tr><td>How does this differ from A-JEPA?</td><td>A-JEPA's structured masks are geometric (time and frequency bands) and ignore content. Ours depend on what is sounding.</td></tr>
       <tr><td>Why did DESED not improve?</td><td>Not known. All models share 625 ms tokens; energy-only, without the \(q_{0.1}\) floor, also drops. Per-class F1 (long vs. short sounds) and finer tokens will test the candidates.</td></tr>
