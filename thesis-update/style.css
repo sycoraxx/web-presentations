@@ -44,7 +44,9 @@
   font-size: 0.5em; color: var(--muted); line-height: 30px; border-top: 1px solid var(--rule);
 }
 .reveal .footer span { white-space: nowrap; }
-.reveal .footer .f-left { flex: 0 0 34%; font-style: italic; color: #8a9099; }
+.reveal .footer .f-left { flex: 0 0 34%; }
+.reveal .footer .f-name { color: var(--ink); font-weight: 700; }
+.reveal .footer .f-roll { color: #8a9099; font-style: italic; margin-left: 6px; }
 .reveal .footer .f-mid { flex: 1; text-align: center; }
 .reveal .footer .f-right { flex: 0 0 12%; text-align: right; }
 
