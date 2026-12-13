@@ -138,3 +138,9 @@ html.reveal-print .reveal section > .body { animation: none !important; }
 /* Fade-through instead of cross-fade: the outgoing slide clears quickly, the incoming one fades in just after */
 .reveal .slides > section:not(.present) { transition-duration: 120ms !important; transition-delay: 0ms !important; }
 .reveal .slides > section.present { transition-duration: 380ms !important; transition-delay: 90ms !important; }
+
+/* Emphasis for scanning: bold lead-ins, indigo key claims, amber-highlighted headline numbers */
+.reveal b, .reveal strong { font-weight: 700; color: var(--ink); }
+.reveal .key { font-weight: 700; color: var(--navy); }
+.reveal mark { background: #FFE9B8; color: inherit; padding: 0 4px; border-radius: 3px; font-weight: 700; }
+.reveal .lead { font-size: 1.12em; line-height: 1.35; }
