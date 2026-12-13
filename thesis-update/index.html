@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event-Informed Masking for Audio-JEPA: Thesis Update</title>
+  <link rel="stylesheet" href="lib/reveal/reset.css">
+  <link rel="stylesheet" href="lib/reveal/reveal.css">
+  <link rel="stylesheet" href="lib/reveal/theme/white.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<!-- =============================================================== 1 TITLE -->
+<section class="title-slide" data-nofooter>
+  <div class="body">
+    <h1>Event-Informed Masking<br>for Audio-JEPA</h1>
+    <div class="subtitle">Choosing what a self-supervised audio model has to predict</div>
+    <div class="rule"></div>
+    <div class="who">
+      <b>[Your name]</b><br>
+      Supervisor: [name]<br>
+      <span class="muted">[Department, Institute] · Thesis progress review · December 2026</span>
+    </div>
+  </div>
+  <aside class="notes">0:20 (0:20). Audio-JEPA learns by predicting the representations of hidden spectrogram patches, chosen uniformly at random.
+  I bias that choice toward moments where a frozen sound-event detector says something is happening, and measure what it does to the representation.</aside>
+</section>
+
+<!-- =============================================================== 2 MOTIVATION -->
+<section>
+  <div class="kicker">1 · Motivation</div>
+  <h2>Representations for environmental sound</h2>
+  <div class="body">
+    <ul>
+      <li>Goal: one pretrained audio encoder, used frozen, that supports classifying and tagging everyday sounds, locating them in time, and learning new classes from a few examples.</li>
+      <li>Labels with onset and offset times are expensive: AudioSet-Strong, the largest such set, has about 100k clips. Self-supervised pretraining needs no labels; this thesis asks whether a small strongly labelled set can still help it, by steering what the model predicts.</li>
+      <li>The label of an environmental clip usually names a sound source (dog bark, siren, engine). The acoustic background (street, room, wind) is shared by many labels.</li>
+      <li>Speech and music are outside the scope of this thesis.</li>
+    </ul>
+    <div class="block" style="margin-top:0.9em">
+      <div class="bt">Research question</div>
+      <div class="bb">A masked-prediction model learns only from the parts of the input it is asked to predict. Does it learn better representations of environmental sound if those parts are chosen according to <i>what is sounding</i>, favouring sound events over background?</div>
+    </div>
+  </div>
+  <aside class="notes">1:00 (1:20). Class labels name sources, and backgrounds are shared across classes, so the content of the prediction targets could matter. The strong labels are used only to build the prior that steers the masks.</aside>
+</section>
+
+<!-- =============================================================== 3 SSL FAMILIES -->
+<section>
+  <div class="kicker">2 · Background</div>
+  <h2>Three families of self-supervised representation learning</h2>
+  <div class="body">
+    <div class="cols center" style="align-items:flex-end; gap:28px">
+      <div><img src="figures/ijepa_jea.png" style="height:185px"><p class="small"><b>(a) Joint-embedding</b><br><span class="muted">SimCLR, BYOL, COLA</span></p></div>
+      <div><img src="figures/ijepa_generative.png" style="height:185px"><p class="small"><b>(b) Masked reconstruction</b><br><span class="muted">MAE, AudioMAE</span></p></div>
+      <div><img src="figures/ijepa_jepa.png" style="height:185px"><p class="small"><b>(c) Joint-embedding predictive</b><br><span class="muted">I-JEPA, Audio-JEPA</span></p></div>
+    </div>
+    <ul class="small" style="margin-top:0.3em">
+      <li>(a) Two augmented views of an input are mapped to similar embeddings. The model becomes invariant to whatever the hand-designed augmentations change.</li>
+      <li>(b) A hidden part of the input is reconstructed in signal space, so the model is scored on every detail, including noise it cannot predict.</li>
+      <li>(c) The embedding of a hidden part \(y\) is predicted from a visible part \(x\), given a variable \(z\) that says where \(y\) is. In the figure, \(D\) plays the role of the distance \(\ell\) on the next slide.</li>
+    </ul>
+    <div class="ref">Figure: Assran et al., CVPR 2023, Fig. 2. JEPA concept: LeCun, 2022. SimCLR: Chen et al., ICML 2020. BYOL: Grill et al., NeurIPS 2020. COLA: Saeed et al., ICASSP 2021. MAE: He et al., CVPR 2022. AudioMAE: Huang et al., NeurIPS 2022.</div>
+  </div>
+  <aside class="notes">0:30 (1:50). JEPA keeps the masking idea from MAE and moves the prediction from the signal into embedding space.</aside>
+</section>
+
+<!-- =============================================================== 4 JEPA OBJECTIVE -->
+<section>
+  <div class="kicker">2 · Background</div>
+  <h2>JEPA predicts in representation space</h2>
+  <div class="body">
+    <p class="small">The \(N\) patches of an input are split into a visible context set \(\mathcal C\) and a target set \(\mathcal T\), with \(\mathcal C\cap\mathcal T=\emptyset\).</p>
+    <h3>Masked reconstruction (MAE)</h3>
+    $$\mathcal L_{\text{MAE}} = \frac{1}{|\mathcal T|}\sum_{i\in\mathcal T}\big\|\,d_\omega\big(f_\theta(x_{\mathcal C})\big)_i - x_i\,\big\|_2^2 \tag{1}$$
+    <p class="small">\(d_\omega\) decodes back to the input. The error is measured on spectrogram bins, so fine structure that the context cannot determine (the exact texture of rain) still adds to the loss.</p>
+    <h3>JEPA</h3>
+    $$\mathcal L_{\text{JEPA}} = \frac{1}{|\mathcal T|}\sum_{i\in\mathcal T} \ell\Big(g_\phi\big(f_\theta(x_{\mathcal C}),\,\mathbf e^{\text{pos}}_i\big),\ \operatorname{sg}\big[\bar f_{\bar\theta}(x)_i\big]\Big) \tag{2}$$
+    <p class="small">\(f_\theta\): context encoder. \(g_\phi\): predictor. \(\mathbf e^{\text{pos}}_i\): positional embedding of target \(i\). \(\bar f_{\bar\theta}\): target encoder (same architecture as \(f_\theta\)). \(\operatorname{sg}\): stop-gradient. \(\ell\): a distance between embeddings.</p>
+    <p class="small" style="border-left:4px solid var(--navy); padding-left:10px">Consequence: the loss does not penalise detail that the context cannot predict. In deep linear models, JEPA learns predictive, low-noise features first (Littwin et al., 2024). It needs neither a decoder nor hand-designed augmentations.</p>
+    <div class="ref">Assran et al., CVPR 2023 · He et al., CVPR 2022 · Littwin et al., NeurIPS 2024. Audio-JEPA's code uses \(\ell(a,b) = 2 - 2\cos\big(a, \mathrm{LN}(b)\big)\): the squared L2 distance between unit-normalised vectors, with the target standardised per token.</div>
+  </div>
+  <aside class="notes">1:00 (2:50). Rain example: MAE is penalised for not producing the exact raindrop pattern. In JEPA the target encoder can map all rain to "rain".</aside>
+</section>
+
+<!-- =============================================================== 5 COLLAPSE -->
+<section>
+  <div class="kicker">2 · Background</div>
+  <h2>Representation collapse in JEPAs</h2>
+  <div class="body">
+    <div class="cols">
+      <div>
+        <div class="block alert">
+          <div class="bt">Complete collapse</div>
+          <div class="bb">
+            Objective (2) has trivial global minima. For any constant vector \(\mathbf v\):
+            $$f_\theta\equiv\bar f_{\bar\theta}\equiv\mathbf v,\quad g_\phi\equiv\mathbf v'\ \text{with}\ \ell(\mathbf v',\mathbf v)=0$$
+            $$\Longrightarrow\quad \mathcal L_{\text{JEPA}}=0.$$
+            JEPA has no negative pairs and no reconstruction term that would exclude them.
+          </div>
+        </div>
+        <div class="block alert">
+          <div class="bt">Dimensional collapse</div>
+          <div class="bb">
+            Embeddings fill only a low-dimensional subspace: the centred covariance of the clip embeddings
+            $$\Sigma = \operatorname{Cov}_x\big[\bar f_{\bar\theta}(x)\big]\in\mathbb R^{D\times D}$$
+            has few non-negligible eigenvalues. The loss can be low while a linear probe has only those directions to use.
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3>What prevents it</h3>
+        <p class="small">JEPA has no loss term against collapse. It relies on an asymmetric architecture:</p>
+        <ul class="small">
+          <li>stop-gradient on the target branch</li>
+          <li>a predictor \(g_\phi\) on the context branch only</li>
+          <li>target weights that follow the context encoder as an exponential moving average, with \(\tau\) rising from 0.996 to 1 on a cosine schedule, as in BYOL:
+            $$\bar\theta \leftarrow \tau\,\bar\theta + (1-\tau)\,\theta \tag{3}$$</li>
+        </ul>
+        <p class="small">The collapsed solutions still exist. In linear models, Tian et al. (2021) show that the predictor and the EMA keep the training dynamics away from them, so the protection depends on the recipe (EMA schedule, weight decay, learning rate).</p>
+        <p class="small">A new masking rule changes the prediction task and might make a low-rank solution good enough, so we measure collapse in every run.</p>
+      </div>
+    </div>
+    <div class="ref">Grill et al., NeurIPS 2020 · Tian, Chen &amp; Ganguli, ICML 2021 · Jing, Vincent, LeCun &amp; Tian, ICLR 2022.</div>
+  </div>
+  <aside class="notes">1:10 (4:00). Complete collapse: constant output, zero loss. Dimensional collapse: embeddings use a few directions. Non-contrastive methods avoid collapse through their training dynamics, not their objective, so a broken recipe can collapse. That is relevant for the released Audio-JEPA checkpoint later.</aside>
+</section>
+
+<!-- =============================================================== 6 RANKME -->
+<section>
+  <div class="kicker">2 · Background</div>
+  <h2>Measuring collapse without labels: RankMe</h2>
+  <div class="body">
+    <div class="cols">
+      <div>
+        <div class="block">
+          <div class="bt">Definition (Garrido et al., 2023)</div>
+          <div class="bb">
+            Stack the embeddings of \(M\) inputs into \(Z\in\mathbb R^{M\times D}\), with singular values \(\sigma_1\ge\dots\ge\sigma_r\), \(r=\min(M,D)\).
+            $$\tilde\sigma_j = \frac{\sigma_j}{\sum_{l}\sigma_l}+\epsilon,$$
+            $$\operatorname{RankMe}(Z) = \exp\Big(-\textstyle\sum_{j=1}^{r} \tilde\sigma_j\log \tilde\sigma_j\Big). \tag{4}$$
+          </div>
+        </div>
+        <ul class="small">
+          <li>Exponential of the entropy of the normalised spectrum: the effective rank of Roy &amp; Vetterli (2007).</li>
+          <li>\(1\le\operatorname{RankMe}(Z)\le r\), up to \(\epsilon\). If \(m\) singular values are equal and the others zero, it equals \(m\).</li>
+          <li>Needs no labels; predicts linear-probe accuracy across settings of one method.</li>
+          <li>Necessary, not sufficient: random features also have full rank.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>How we use it</h3>
+        <p class="small">Frozen target encoder, \(M=2000\) AS-20K clips. \(Z\) is uncentred, as in Garrido et al.; centring changes the rank by at most one. Clip embedding = mean of the 128 patch tokens. \(D=384\) for our ViT-S, \(768\) for the released ViT-B.</p>
+        <table>
+          <tr><th>clip-level RankMe</th><th>3k</th><th>6k</th><th>9k</th><th>12k steps</th></tr>
+          <tr><td class="rnd">uniform</td><td>174</td><td>239</td><td>232</td><td>228</td></tr>
+          <tr><td class="ev">event-informed</td><td>167</td><td>235</td><td>242</td><td>241</td></tr>
+          <tr><td class="en">energy-only</td><td>178</td><td>250</td><td>262</td><td>262</td></tr>
+        </table>
+        <p class="small">Released Audio-JEPA (ViT-B, 768-d): 153 at clip level and 302 at patch level. Our uniform run: 228 and 330, with half the width.</p>
+      </div>
+    </div>
+    <div class="ref">Garrido, Balestriero, Najman &amp; LeCun, ICML 2023 · Roy &amp; Vetterli, EUSIPCO 2007. The three runs are defined on slide 13.</div>
+  </div>
+  <aside class="notes">1:00 (5:00). RankMe is exp of the entropy of the normalised singular values; equal energy in m directions gives m. A drop during training would mean collapse. Ours rise and level off; the event-informed run ends above uniform. The released 768-d model has a lower effective rank than our 384-d one.</aside>
+</section>
+
+<!-- =============================================================== 7 AUDIO-JEPA -->
+<section>
+  <div class="kicker">2 · Background</div>
+  <h2>Audio-JEPA: JEPA on log-mel spectrograms</h2>
+  <div class="body">
+    <img src="figures/audiojepa_arch.png" style="width:88%">
+    <div class="cols small" style="margin-top:0.1em">
+      <div>
+        $$X\in\mathbb R^{256\times128}\ \xrightarrow{\ 16\times16\ \text{patches}\ }\ N = 16_{\text{time}}\times 8_{\text{freq}} = 128$$
+        <p>A 10 s clip at 32 kHz, 128 mel bands. Each time column spans 625 ms. ViT encoders. "Compare (MSE)" in the figure is the \(\ell\) of slide 4.</p>
+      </div>
+      <div>
+        $$\rho\sim\mathcal U[0.4,0.6],\quad |\mathcal C| = \lfloor (1-\rho)N\rfloor,$$
+        $$K=|\mathcal T| = N-|\mathcal C| \tag{5}$$
+        <p>\(\rho\) is drawn once per batch. \(\mathcal T\) is a uniformly random \(K\)-subset, so \(\Pr(i\in\mathcal T)=K/N\) for every patch, whatever it contains.</p>
+      </div>
+    </div>
+    <div class="ref">Figure: Tuncay, Labbé, Benetos &amp; Pellegrini, "Audio-JEPA: Joint-Embedding Predictive Architecture for Audio Representation Learning", arXiv:2507.02915, 2025, Fig. 1. Public code and a ViT-B checkpoint trained on AudioSet-2M.</div>
+  </div>
+  <aside class="notes">0:40 (5:40). Audio-JEPA is I-JEPA on spectrograms. Equation (5) is what this thesis changes: every patch is equally likely to be a target.</aside>
+</section>
+
+<!-- =============================================================== 8 RELATED WORK -->
+<section>
+  <div class="kicker">2 · Background</div>
+  <h2>How masks are chosen in prior work</h2>
+  <div class="body">
+    <table class="text" style="font-size:0.66em; width:100%">
+      <tr><th>work</th><th>how targets are chosen</th><th>finding, or relevance here</th></tr>
+      <tr><td>I-JEPA (images)</td><td>a few large blocks; geometric</td><td>ImageNet-1 % linear top-1: 54.2 with multi-block, 17.6 with random patches</td></tr>
+      <tr><td>Audio-JEPA</td><td>uniform random patches</td><td>I-JEPA's block masks did worse than random on spectrograms</td></tr>
+      <tr><td>A-JEPA</td><td>curriculum from random to SpecAugment-style time/frequency masks</td><td>geometric structure, independent of content</td></tr>
+      <tr><td>AudioMAE</td><td>random vs. time, frequency or time-frequency structured masks</td><td>structure and ratio change results; still content-independent</td></tr>
+      <tr><td>M2D</td><td>random masks; predict masked-part embeddings from visible part</td><td>no content prior</td></tr>
+      <tr><td>AttMask, SemMAE, ADIOS (images)</td><td>masks guided by attention, semantic parts, or an adversary</td><td>informed masks can beat random ones</td></tr>
+    </table>
+    <div class="block" style="margin-top:0.6em">
+      <div class="bt">Gap</div>
+      <div class="bb">Mask geometry matters in I-JEPA (54.2 vs. 17.6), but that geometry did not transfer to spectrograms. No audio JEPA we know of chooses its targets according to what is sounding in the clip.</div>
+    </div>
+    <div class="ref">Assran et al., CVPR 2023 (Table 6) · Tuncay et al., 2025 (Sec. IV-A) · Fei, Fan &amp; Huang, arXiv:2311.15830, 2023 · Huang et al., NeurIPS 2022 · Niizumi et al., ICASSP 2023 · Kakogeorgiou et al., ECCV 2022 · Li et al., NeurIPS 2022 · Shi et al., ICML 2022.</div>
+  </div>
+  <aside class="notes">0:50 (6:30). The Audio-JEPA authors tried I-JEPA's blocks on spectrograms and found them worse than random. So geometry learned on images does not carry over, and nobody has tried a content-based prior for an audio JEPA. That is the gap.</aside>
+</section>
+
+<!-- =============================================================== 9 WHY EVENTS -->
+<section>
+  <div class="kicker">3 · Approach</div>
+  <h2>Why steer the targets toward sound events?</h2>
+  <div class="body">
+    <ol class="small" style="margin-left:1.2em">
+      <li>The sampler decides what is learned. Loss (2) has terms \(\ell_i\) only at target positions, \(\nabla_\theta\mathcal L_{\text{JEPA}} = \frac{1}{|\mathcal T|}\sum_{i\in\mathcal T}\nabla_\theta\,\ell_i\), and the encoder receives this gradient through the context it encodes, \(f_\theta(x_{\mathcal C})\). So the choice of \(\mathcal T\) fixes both what is predicted and what the encoder sees.</li>
+      <li>Uniform sampling ignores content. Every patch has \(\Pr(i\in\mathcal T)=K/N\), so each sound receives targets in proportion to its area. On 4,000 AS-Strong training clips, patches in columns with no labelled foreground event are targets exactly as often as patches with one (0.50 and 0.50).</li>
+      <li>Mask structure matters in JEPA (slide 8), but geometric priors did not transfer to spectrograms, and a content prior has not been tried in an audio JEPA.</li>
+      <li>Labels name sound sources and backgrounds are shared across labels, so predicting what an event sounds like should carry more information about the label than predicting the background.</li>
+    </ol>
+    <div class="block">
+      <div class="bt">Hypothesis</div>
+      <div class="bb">Shifting targets from background toward sound events, while keeping them random, shifts the learning signal toward events and gives more event-discriminative features. A frame-level detector trained on AudioSet-Strong can supply the prior on <i>when</i> events occur.</div>
+    </div>
+    <p class="tiny">Constraints on the sampler: it stays stochastic (collapse risk, slide 5), nothing else in Audio-JEPA changes, and it reduces exactly to (5) when no event is detected.</p>
+  </div>
+  <aside class="notes">1:20 (7:50). Four steps. Gradient comes only from targets. Uniform sampling spends targets in proportion to area, so background-only patches are targets as often as event patches. Geometry did not transfer from images, content has not been tried, and labels describe sources while backgrounds are shared. Point 4 is a reasoned hypothesis, which the experiments test. Note the side effect of point 1: moving targets onto events also moves the encoder's input toward background.</aside>
+</section>
+
+<!-- =============================================================== 10 EPN -->
+<section>
+  <div class="kicker">3 · Approach</div>
+  <h2>Step 1: an event prior network (EPN) for timing</h2>
+  <div class="body">
+    <div class="pipe">
+      <div class="n">audio</div><div class="a">&rarr;</div>
+      <div class="n frozen">EPN (frozen)<br><span class="muted">run once, cached</span></div><div class="a">&rarr;</div>
+      <div class="n">column activity \(\hat s_t\), gate \(u\)</div><div class="a">&rarr;</div>
+      <div class="n new">target sampler</div><div class="a">&rarr;</div>
+      <div class="n">Audio-JEPA, unchanged</div>
+    </div>
+    <div class="cols">
+      <div class="small">
+        <p>The EPN is a published frame-level sound event detector: an EfficientAT MobileNet (3.8 M parameters) pretrained on AudioSet weak labels, then trained on AudioSet-Strong (447 classes). For frame \(n\) it outputs</p>
+        $$p_c(n)\in[0,1],\qquad c=1,\dots,447,\qquad n=1,\dots,250\ \ (40\ \text{ms}).$$
+        <p>Foreground activity is how far each class rises above its own floor in the clip:</p>
+        $$F(n) = \sum_{c=1}^{447}\max\big(0,\ p_c(n) - q_{0.1}(p_c)\big), \tag{6}$$
+        <p>with \(q_{0.1}(p_c)\) the 10th percentile of \(p_c\) over the clip's 250 frames. A sound present in at least 90 % of the clip (wind, engine hum) contributes almost nothing.</p>
+      </div>
+      <div>
+        <table>
+          <tr><th>Check on 1,000 held-out AS-Strong eval clips</th><th></th></tr>
+          <tr><td>timing AUROC, event vs. non-event 625 ms column</td><td>0.92</td></tr>
+          <tr><td>same, within 5 matched loudness bins (500 clips)</td><td>0.92</td></tr>
+          <tr><td>median per-clip correlation with labelled activity</td><td>0.76</td></tr>
+          <tr><td>short foreground vs. clip-long background AUROC</td><td>0.72</td></tr>
+          <tr><td>frame-level class AUROC, macro over 354 classes</td><td>0.97</td></tr>
+        </table>
+        <p class="tiny">\(q_{0.1}\) was chosen on these same clips (foreground AUROC 0.723; 0.720 for \(q_{0.25}\), 0.680 for the median), never on a downstream task. Per clip, the sampler receives only the 16 values \(\hat s_t\) and the bit \(u\) from the EPN, and nothing else.</p>
+      </div>
+    </div>
+    <div class="ref">Schmid et al., "Effective pre-training of audio transformers for sound event detection", ICASSP 2025 (PretrainedSED, frame_mn10_strong) · Schmid, Koutini &amp; Widmer, ICASSP 2023 · Hershey et al., ICASSP 2021.</div>
+  </div>
+  <aside class="notes">1:10 (9:00). I checked the EPN against human labels on held-out clips before using it. Timing is good (0.92), also at matched loudness. Separating short foreground from long background is harder (0.72). The floor choice was made on these labels, and q10 and q25 are tied, so I do not claim much from it. The EPN passes 16 numbers and one bit per clip to the sampler.</aside>
+</section>
+
+<!-- =============================================================== 11 SAMPLER -->
+<section>
+  <div class="kicker">3 · Approach</div>
+  <h2>Step 2: event-weighted target sampling</h2>
+  <div class="body eq-small">
+    <p class="small">For time column \(t\in\{1,\dots,16\}\) and mel band \(b\in\{1,\dots,8\}\): \(s_t\) is the mean of \(F(n)\) over the frames of column \(t\), and \(\bar m_{t,b}\) the mean log-mel value of patch \((t,b)\).</p>
+    $$\hat s_t=\frac{s_t}{\max_{t'}s_{t'}}\ \ \text{(when)},\qquad
+      \hat e_{t,b}=\frac{\bar m_{t,b}-\min_{b'}\bar m_{t,b'}}{\max_{b'}\bar m_{t,b'}-\min_{b'}\bar m_{t,b'}}\ \ \text{(which band, within column } t\text{)}$$
+    $$z_{t,b} = u\,\big(\beta_{\text{time}}\,\hat s_t+\beta_{\text{freq}}\,\hat e_{t,b}\big)+G_{t,b},\quad G_{t,b}\overset{\text{iid}}{\sim}\operatorname{Gumbel}(0,1),\quad \mathcal T=\operatorname{top}_K(z),\quad u=\mathbb 1\big[\max_t s_t>\kappa\big] \tag{7}$$
+    <div class="cols">
+      <div>
+        <div class="block">
+          <div class="bt">Proposition (Gumbel-top-\(k\) trick; Kool et al., 2019)</div>
+          <div class="bb">Let \(w_i>0\) and let \(G_i\) be iid standard Gumbel. The indices of the \(K\) largest values of \(\log w_i + G_i\) are distributed as \(K\) successive draws without replacement, each choosing a remaining index with probability proportional to \(w_i\). So (7) samples targets with weights
+            $$w_{t,b}=\exp\big(u\,(\beta_{\text{time}}\hat s_t+\beta_{\text{freq}}\hat e_{t,b})\big).$$</div>
+        </div>
+      </div>
+      <div class="small">
+        <ul>
+          <li>\(\beta_{\text{time}}=\beta_{\text{freq}}=0\) or \(u=0\) gives exactly (5). With \(\kappa=0.2\), \(u=0\) for 18 % of AS-20K clips and about 7 % of AS-Strong clips.</li>
+          <li>We use \(\beta_{\text{time}}=3\), \(\beta_{\text{freq}}=1.5\): per draw, a patch in the most active column has up to \(e^{3}\approx 20\) times the weight of an equally loud patch where \(\hat s_t=0\). Because \(K\approx N/2\), the marginal effect is milder: 0.70 vs. 0.25 (next slide).</li>
+          <li>\(K\) and the law of \(\rho\) are unchanged. The strengths were fixed by inspecting masks, before any downstream evaluation.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="ref">Kool, van Hoof &amp; Welling, "Stochastic beams and where to find them: the Gumbel-top-k trick for sampling sequences without replacement", ICML 2019.</div>
+  </div>
+  <aside class="notes">1:15 (10:15). Score = EPN time term plus a smaller within-column loudness term plus Gumbel noise; take the top K. By the Gumbel-top-k result, this is exact sampling without replacement with weights exp(score), so beta acts as a log-weight. A per-draw factor of 20 sounds strong, but with half the patches masked the marginal probabilities are 0.70 vs 0.25.</aside>
+</section>
+
+<!-- =============================================================== 12 QUALITATIVE -->
+<section>
+  <div class="kicker">3 · Approach</div>
+  <h2>Where the targets land</h2>
+  <div class="body">
+    <div class="figwrap">
+    <div class="cols center" style="gap:0; margin-bottom:-4px; font-size:0.62em">
+      <div>log-mel with \(F(n)\) in cyan</div><div>score \(\beta_{\text{time}}\hat s_t+\beta_{\text{freq}}\hat e_{t,b}\)</div><div><span class="rnd">uniform</span> targets (red)</div><div><span class="ev">event-informed</span> targets (red)</div>
+    </div>
+    <img src="figures/masks_rows.png" style="width:100%">
+    </div>
+    <p class="fig-caption">Same random numbers in both mask columns. Bottom clip: \(\max_t s_t &lt; \kappa\), so \(u=0\) and the masks coincide (its cyan axis is autoscaled to 0.2).</p>
+    <table style="font-size:0.58em">
+      <tr><th>\(\beta=(3,1.5)\)</th><th>P(target | most / least<br>active column)</th><th>P(target | patch with<br>labelled event)</th><th>P(target | background-<br>only patch)</th><th>share of targets on<br>labelled events</th><th>Jaccard distance<br>between two draws</th></tr>
+      <tr><td class="rnd">uniform</td><td>0.51 / 0.51</td><td>0.50</td><td>0.50</td><td>76.6 %</td><td>0.67</td></tr>
+      <tr><td class="en">energy-only</td><td>not measured</td><td>0.53</td><td>0.45</td><td>81.0 %</td><td>0.53</td></tr>
+      <tr class="hl"><td class="ev">event-informed</td><td>0.70 / 0.25</td><td>0.54</td><td>0.42</td><td>82.4 %</td><td>0.56</td></tr>
+    </table>
+    <p class="tiny center">Column 2: 512 AS-20K clips, random \(\rho\). Last four columns: 4,000 AS-Strong training clips (which the EPN was trained on) at \(\rho=0.5\), against human labels; "labelled event" means a label shorter than 9.5 s covers at least 25 % of the column; shares are over the 90 % of clips with such a column. Two independent uniform halves have expected Jaccard distance 2/3.</p>
+  </div>
+  <aside class="notes">0:55 (11:10). Top clip: targets gather on the burst. Middle: on the tonal event. Bottom: fallback. Against human labels the shift is moderate: background-only patches drop from 0.50 to 0.42, and the share of targets on labelled events rises from 77 to 82 %. AudioSet-Strong labels are dense, so most targets were already on labelled sound. Energy-only masks are slightly more concentrated (lower Jaccard distance) than event-informed ones, and both move a similar share of targets onto labelled events.</aside>
+</section>
+
+<!-- =============================================================== 13 SETUP -->
+<section>
+  <div class="kicker">4 · Experiments</div>
+  <h2>Setup: one controlled comparison</h2>
+  <div class="body">
+    <div class="cols small">
+      <div>
+        <h3>Pretraining, identical across runs</h3>
+        <ul>
+          <li>99,777 AudioSet-Strong train clips + 13,538 AS-20K clips not among them = 113,315. No labels enter the loss; they enter only through the EPN's mask prior.</li>
+          <li>ViT-S encoder (384-d, 12 layers), 6-layer predictor, Audio-JEPA loss and EMA</li>
+          <li>12k steps × batch 2048 = 24.6 M samples (paper: 25.6 M), about 220 passes; lr \(10^{-3}\), weight decay 0.05; 4 × RTX A4000, about 2.5 h per run</li>
+          <li>Same seed and data order in every run; only the sampler differs</li>
+        </ul>
+        <h3>Models</h3>
+        <ul>
+          <li><span class="rnd">uniform</span>: rule (5), the baseline</li>
+          <li><span class="ev">event-informed</span>: rule (7)</li>
+          <li><span class="en">energy-only</span> (control): (7) with \(\hat s_t\) = column loudness, min-max scaled over \(t\); gate \(u\) still from the EPN</li>
+          <li><span class="rel">released</span>: Audio-JEPA ViT-B (AudioSet-2M)</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Evaluation, frozen target encoder</h3>
+        <ul>
+          <li>X-ARES: linear probe (LayerNorm + linear, "MLP" in X-ARES), 3 seeds; kNN. ESC-50, UrbanSound8K: accuracy over folds. DESED: segment macro F1, 1 s segments.</li>
+          <li>AudioSet: linear probe trained on AS-20K, macro mAP on 18,887 eval clips; 3 seeds</li>
+          <li>Few-shot ESC-50: \(k\in\{1,5,10\}\) clips per class, 5 folds × 10 support sets, the same sets for every model</li>
+          <li>TAU Urban Acoustic Scenes 2020 Mobile: logistic regression trained on device A, one fit</li>
+          <li>Collapse: RankMe (4) at every checkpoint</li>
+        </ul>
+        <p class="tiny">Clip embedding is the mean of patch tokens; few-shot and TAU exclude zero-padded columns. One pretraining seed per model so far.</p>
+      </div>
+    </div>
+    <div class="ref">X-ARES (github.com/jimbozhang/xares) · Piczak, ACM MM 2015 · Salamon et al., ACM MM 2014 · Turpault et al., DCASE 2019 · Heittola et al., DCASE 2020.</div>
+  </div>
+  <aside class="notes">0:45 (11:55). The energy-only control matters because EPN activity correlates with loudness within a clip (median correlation 0.66). It replaces the EPN timing by loudness but keeps the EPN gate, so it is not fully EPN-free.</aside>
+</section>
+
+<!-- =============================================================== 14 BASELINE -->
+<section>
+  <div class="kicker">4 · Results</div>
+  <h2>Baseline check: the released checkpoint has low effective rank</h2>
+  <div class="body">
+    <div class="cols">
+      <div>
+        <table>
+          <tr><th>X-ARES (%)</th><th>released,<br>paper</th><th>released,<br>our run</th><th>our uniform<br>ViT-S</th></tr>
+          <tr><td>ESC-50 linear</td><td>33.8</td><td>32.2</td><td><b>60.4</b></td></tr>
+          <tr><td>ESC-50 kNN</td><td>14.0</td><td>10.7</td><td><b>42.3</b></td></tr>
+          <tr><td>UrbanSound8K linear</td><td>58.5</td><td>56.7</td><td><b>73.0</b></td></tr>
+          <tr><td>UrbanSound8K kNN</td><td>30.3</td><td>28.4</td><td><b>59.7</b></td></tr>
+          <tr><td>DESED</td><td>30.6</td><td>19.5</td><td><b>43.8</b></td></tr>
+          <tr><td>RankMe clip / patch</td><td></td><td class="rel">153 / 302</td><td>228 / 330</td></tr>
+        </table>
+        <p class="tiny">Our scores for the released model are 1.6 to 3.3 points below the paper on ESC-50 and UrbanSound8K, and 11 points below on DESED (cause not identified; possibly the X-ARES version). We also fixed an initialisation bug in the current repository; the released checkpoint predates it.</p>
+      </div>
+      <div class="small">
+        <p>A ViT-S trained with our recipe beats the released ViT-B on all five X-ARES measures we ran, and the released model has a lower effective rank with twice the width. All comparisons below use our own uniform baseline.</p>
+        <h3>Differences, not separated by ablation</h3>
+        <ul>
+          <li>EMA schedule set for 50 epochs while training stopped after about 13, so \(\tau\) ended near 0.997 instead of 1</li>
+          <li>the weight-decay scheduler may override 0.05 with \(10^{-6}\) (if the repository defaults were used)</li>
+          <li>learning rate \(3\cdot10^{-4}\) vs. our \(10^{-3}\); batch 256 vs. 2048; 13 vs. about 220 passes</li>
+          <li>data: AudioSet-2M is about half speech and music; our corpus is mostly environmental sound</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">0:50 (12:45). Why a baseline check: an improvement over a weak baseline would mean little. Our uniform ViT-S beats the released checkpoint everywhere. Possible causes are listed; data domain likely contributes, and none is isolated yet. I call it low effective rank, not full collapse: patch-level rank is higher, and the released model wins on device shift later.</aside>
+</section>
+
+<!-- =============================================================== 15 MAIN RESULTS -->
+<section>
+  <div class="kicker">4 · Results</div>
+  <h2>Event-informed targets improve event classification and tagging</h2>
+  <div class="body">
+    <table style="font-size:0.72em">
+      <tr><th></th><th>ESC-50<br>linear</th><th>ESC-50<br>kNN</th><th>US8K<br>linear</th><th>US8K<br>kNN</th><th>DESED<br>segment F1</th><th>AudioSet<br>mAP</th></tr>
+      <tr><td class="rel">released (ViT-B)</td><td>32.2</td><td>10.7</td><td>56.7</td><td>28.4</td><td>19.5</td><td>8.05</td></tr>
+      <tr><td class="rnd">uniform</td><td>60.4</td><td>42.3</td><td>73.0</td><td><b>59.7</b></td><td>43.8</td><td>10.57</td></tr>
+      <tr><td class="en">energy-only</td><td>64.8</td><td>49.5</td><td>72.0</td><td>56.8</td><td>41.8</td><td>10.55</td></tr>
+      <tr class="hl"><td class="ev">event-informed</td><td><b>66.4</b></td><td><b>52.2</b></td><td><b>75.0</b></td><td>58.3</td><td>43.5</td><td><b>11.40</b></td></tr>
+      <tr class="delta"><td>event − uniform</td><td>+6.0</td><td>+9.9</td><td>+2.1</td><td>−1.4</td><td>−0.3</td><td>+0.83</td></tr>
+    </table>
+    <p class="tiny center">All values in %; differences computed before rounding. Probe-seed std: at most 0.6 (linear), 0.06 (AudioSet). Binomial standard error of a single accuracy: about 1.1 points on ESC-50 (2,000 clips), 0.5 on UrbanSound8K (8,732 clips); a paired test on the same clips is pending. One pretraining seed per model.</p>
+    <div class="cols">
+      <div class="block example">
+        <div class="bt">Improved</div>
+        <div class="bb">ESC-50 by 6.0 (linear) and 9.9 (kNN) points; UrbanSound8K linear by 2.1; AudioSet tagging by 0.83 mAP (8 % relative).</div>
+      </div>
+      <div class="block plain">
+        <div class="bt">Unchanged or worse</div>
+        <div class="bb">DESED (−0.3) and UrbanSound8K kNN (−1.4). Not yet explained. All models share 625 ms tokens, which may cap any timing gain under 1 s segment scoring. Energy-only, which has no \(q_{0.1}\) floor, also drops on both, so the floor alone cannot be the cause.</div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">1:15 (14:00). ESC-50 is the clearest effect: 6 points against a per-model sampling error of about 1.1. AudioSet +0.83 mAP is small in absolute terms. DESED does not move and I do not have an explanation yet; a per-class split (long vs. short sounds) and finer tokens are the planned tests.</aside>
+</section>
+
+<!-- =============================================================== 16 LOUDNESS -->
+<section>
+  <div class="kicker">4 · Results</div>
+  <h2>Control: loudness explains part of the gain</h2>
+  <div class="body">
+    <div class="cols">
+      <div>
+        <p class="small">Within a clip, EPN activity correlates with loudness (median Pearson correlation 0.66 over 4,000 clips). Energy-only replaces \(\hat s_t\) by column loudness and keeps the rest of (7), including the EPN gate.</p>
+        <table>
+          <tr><th>change vs. uniform (points)</th><th class="en">energy-only</th><th class="ev">event-informed</th></tr>
+          <tr><td>ESC-50 linear</td><td>+4.3</td><td>+6.0</td></tr>
+          <tr><td>ESC-50 kNN</td><td>+7.2</td><td>+9.9</td></tr>
+          <tr><td>UrbanSound8K linear</td><td>−1.0</td><td>+2.1</td></tr>
+          <tr><td>UrbanSound8K kNN</td><td>−2.9</td><td>−1.4</td></tr>
+          <tr><td>DESED</td><td>−2.0</td><td>−0.3</td></tr>
+          <tr><td>AudioSet mAP</td><td>−0.02</td><td>+0.83</td></tr>
+        </table>
+      </div>
+      <div>
+        <ul class="small">
+          <li>On ESC-50, loudness-based targets give about 70 % of the event-informed gain, with labels entering only through the gate \(u\).</li>
+          <li>On AudioSet, energy-only matches uniform, while event-informed gains 0.83 mAP.</li>
+          <li>Event-informed is ahead of energy-only on all six measures, by 0.85 to 3.0 points (one seed).</li>
+          <li>Energy-only masks are at least as concentrated (Jaccard distance 0.53 vs. 0.56) and put almost as many targets on labelled events (81.0 % vs. 82.4 %), yet differ downstream. What separates the two samplers is not yet isolated.</li>
+        </ul>
+        <div class="block alert">
+          <div class="bt">Open alternatives</div>
+          <div class="bb">A shuffled-prior control (permute \(\hat s_t\) within each clip: same concentration, wrong times) has not been run. The EPN shares AudioSet's ontology; ESC-50 and UrbanSound8K clips lie outside AudioSet, but most of their classes are AudioSet classes.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">1:00 (15:00). Planned control. Loudness gets part of the ESC-50 gain; on AudioSet it gets none. Energy-only is at least as concentrated, so concentration alone is not the explanation, but the shuffled control is still needed to show that the event times matter.</aside>
+</section>
+
+<!-- =============================================================== 17 FEW-SHOT -->
+<section>
+  <div class="kicker">4 · Results</div>
+  <h2>Few-shot ESC-50: best at every shot count</h2>
+  <div class="body">
+    <img src="figures/fewshot.png" style="height:410px">
+    <p class="small center">Logistic regression on frozen clip embeddings; chance is 2 %. The same 50 support sets (5 folds × 10) are used for every model.<br>
+      Event − uniform: +4.4, +5.7, +6.4 points for \(k=1,5,10\); positive in all 5 test folds (standard error across folds 0.3 to 0.5) and in at least 49 of the 50 paired runs. Nearest-class-mean classifier: +4.8, +6.2, +7.4.</p>
+  </div>
+  <aside class="notes">0:40 (15:40). Few-shot learning was one of the target uses. With 10 examples per class: 61 % against 54 %. The comparison is paired, and the event-informed encoder wins in 49 or 50 of 50 runs at every k.</aside>
+</section>
+
+<!-- =============================================================== 18 TAU -->
+<section>
+  <div class="kicker">4 · Results</div>
+  <h2>Device shift: no masking rule closes the gap</h2>
+  <div class="body">
+    <div class="cols">
+      <div>
+        <table>
+          <tr><th>TAU 2020 Mobile, 10 scenes</th><th>device A (training)</th><th>other devices</th><th>drop</th></tr>
+          <tr><td class="rel">released (AS-2M)</td><td><b>66.4</b></td><td><b>26.3</b></td><td>40.0</td></tr>
+          <tr><td class="rnd">uniform</td><td>59.1</td><td>17.5</td><td>41.6</td></tr>
+          <tr><td class="en">energy-only</td><td>60.0</td><td>18.9</td><td>41.1</td></tr>
+          <tr><td class="ev">event-informed</td><td>60.6</td><td>19.3</td><td>41.4</td></tr>
+        </table>
+        <p class="tiny">Accuracy in %, chance 10 %. "Other devices": mean of the accuracies on three groups, real devices B and C, simulated S1 to S3, simulated S4 to S6.</p>
+      </div>
+      <div class="small">
+        <ul>
+          <li>Every model loses 40 to 42 points away from the training device. On the simulated devices our models are close to chance (12 to 14 % against 10 %), so differences there are near the floor.</li>
+          <li>The released model does best here despite its lower effective rank. The likely reason is data: AudioSet-2M is 17 times larger and more diverse than our corpus.</li>
+          <li>Acoustic scenes are defined largely by their background, and the sampler moves targets away from background, so no gain was expected.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">0:35 (16:15). Event-informed masking does not help under device shift.</aside>
+</section>
+
+<!-- =============================================================== 19 CONCLUSIONS -->
+<section>
+  <div class="kicker">5 · Conclusions</div>
+  <h2>Conclusions and limitations</h2>
+  <div class="body">
+    <div class="cols">
+      <div>
+        <h3>Findings (one pretraining seed)</h3>
+        <ol style="font-size:0.88em">
+          <li>Changing only the sampler, to the EPN-weighted rule, improved ESC-50 (+6.0 linear, +9.9 kNN), AudioSet tagging (+0.83 mAP) and few-shot ESC-50 (+4 to +7 points, paired). Which property of the sampler causes this is still open.</li>
+          <li>Loudness explains part of the ESC-50 gain; the EPN-based sampler is ahead of the loudness-based one on all six measures.</li>
+          <li>At \(\beta=(3,1.5)\) there is no sign of collapse: at the end of training, effective rank is higher than with uniform targets.</li>
+          <li>Our recipe gives a far stronger baseline than the released checkpoint; the cause is not isolated.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Limitations</h3>
+        <ul style="font-size:0.88em">
+          <li>One pretraining seed per model.</li>
+          <li>Weak supervision: the EPN learned from AudioSet weak labels and AudioSet-Strong, and 88 % of our pretraining clips are in its training set, so their masks are close to label-derived. The low-label setting of slide 2 is not tested yet.</li>
+          <li>The localisation goal was not met: no gain on DESED. No gain under device shift either.</li>
+          <li>The shuffled-prior control is missing.</li>
+          <li>Small scale: 113k clips and a ViT-S.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">0:45 (17:00). State the single seed and the weak supervision before the panel asks.</aside>
+</section>
+
+<!-- =============================================================== 20 NEXT -->
+<section>
+  <div class="kicker">5 · Next steps</div>
+  <h2>Next: confirm, isolate, then improve the prior</h2>
+  <div class="body">
+    <ol>
+      <li>Confirm: two more pretraining seeds for uniform, event-informed and energy-only (six runs, about 15 hours on our 4 GPUs; the shuffled control adds one more run).</li>
+      <li>Isolate the cause:
+        <ul class="small">
+          <li>shuffled-prior control: same concentration, wrong times</li>
+          <li>a label-free prior: loudness or spectral flux with a label-free gate</li>
+          <li>per-class DESED and UrbanSound8K analysis, long vs. short sounds (no new training)</li>
+        </ul></li>
+      <li>Improve the prior: a new EPN distilled from strong labels and a teacher ensemble, trained to ignore recording level (objective in the appendix). The current EPN changes its activity by 16 % under a slow ±10 dB envelope, and clicks raise a background column above the level of true events.</li>
+      <li>Then: finer time tokens (160 ms) for detection; AudioSet-2M.</li>
+    </ol>
+  </div>
+  <aside class="notes">0:35 (17:35). First confirm with seeds, then isolate with the shuffled and label-free controls, and only then invest in a better prior.</aside>
+</section>
+
+<!-- =============================================================== 21 THANKS -->
+<section data-nofooter>
+  <div class="body" style="top:250px; text-align:center">
+    <h1 style="font-family:var(--r-heading-font); color:var(--navy); text-transform:none; font-size:2em; font-weight:600">Thank you</h1>
+    <p>Questions and feedback are welcome.</p>
+    <p class="tiny" style="margin-top:2.5em">Appendix: anticipated questions, new EPN objective, references, training curves, EPN robustness, mask-strength sweep</p>
+  </div>
+</section>
+
+<!-- =============================================================== A1 Q&A -->
+<section>
+  <div class="kicker">Appendix</div>
+  <h2>Anticipated questions</h2>
+  <div class="body">
+    <table class="text" style="font-size:0.7em; width:100%">
+      <tr><th style="width:30%">question</th><th>short answer</th></tr>
+      <tr><td>Why only one pretraining seed?</td><td>Each run takes about 2.5 h on our 4 GPUs, and the runs so far went into the main comparison and the loudness control. Pretraining-seed variance is the largest unknown in these results; seed runs and the shuffled control (about 17 h) come first.</td></tr>
+      <tr><td>Moving targets onto events also moves the encoder's input toward background. Which effect helps?</td><td>We cannot separate them yet. 12 % of the most active columns are fully hidden, so the encoder must sometimes infer an event from its surroundings alone.</td></tr>
+      <tr><td>Why not use the EPN's own embeddings?</td><td>The question is the masking principle, with the EPN as a stand-in for any event prior. The EPN is supervised on AudioSet labels and would likely score well; a probe on its embeddings is planned as a reference.</td></tr>
+      <tr><td>Is this still self-supervised?</td><td>Not fully: labels enter through the mask prior. The loudness-based sampler, which needs no labels for timing, already recovers part of the ESC-50 gain; a fully label-free prior is planned.</td></tr>
+      <tr><td>Would any concentrated mask do?</td><td>Energy-only is at least as concentrated and does worse on all six measures. The shuffled-prior control will settle it.</td></tr>
+      <tr><td>How does this differ from A-JEPA?</td><td>A-JEPA's structured masks are geometric (time and frequency bands) and ignore content. Ours depend on what is sounding.</td></tr>
+      <tr><td>Why did DESED not improve?</td><td>Not known. All models share 625 ms tokens; energy-only, without the \(q_{0.1}\) floor, also drops. Per-class F1 (long vs. short sounds) and finer tokens will test the candidates.</td></tr>
+      <tr><td>Is "low effective rank" fair, given the released model wins on TAU?</td><td>It is a statement about the spectrum (153 of 768 at clip level), not about every task. Its more diverse training data likely explains TAU.</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- =============================================================== A2 EPN v2 -->
+<section>
+  <div class="kicker">Appendix</div>
+  <h2>Planned objective for a level-invariant EPN</h2>
+  <div class="body eq-small">
+    <p class="small">Inputs come from a perturbed copy \(\tilde x\) of an AudioSet-Strong clip (gain, slow volume envelope, random EQ, click injection, re-mixing); targets always come from the clean clip \(x\).</p>
+    $$\begin{aligned}
+      \mathcal L(\psi) &= \mathcal L_{\text{cls}} + \mathcal L_{\text{fg}} + \gamma\,\mathcal L_{\text{cons}},\\
+      \mathcal L_{\text{cls}} &= \lambda\,\mathrm{BCE}\big(h_\psi(\tilde x),\,p^{\text{teach}}(x)\big)+(1-\lambda)\,\mathrm{BCE}\big(h_\psi(\tilde x),\,y(x)\big),\\
+      \mathcal L_{\text{fg}} &= \mathrm{BCE}\big(\hat F_\psi(\tilde x),\,F^{*}(x)\big),\qquad
+      \mathcal L_{\text{cons}} = \big\|\hat F_\psi(\tilde x)-\operatorname{sg}\hat F_\psi(x)\big\|_2^2 .
+    \end{aligned}\tag{8}$$
+    <ul class="small">
+      <li>\(h_\psi(\cdot)\in[0,1]^{447\times250}\): frame-wise class probabilities. \(p^{\text{teach}}\): ensemble predictions released with Schmid et al. (2025). \(y\in\{0,1\}^{447\times250}\): strong labels.</li>
+      <li>\(\hat F_\psi(\cdot)\in[0,1]^{250}\): a one-unit foreground head. Target \(F^{*}(n)=1\) if a label shorter than 9.5 s is active at frame \(n\), else 0.</li>
+      <li>\(\lambda,\gamma\): to be set on a held-out split. Model: CRNN on the EfficientAT backbone.</li>
+      <li>Success criteria: timing AUROC near 0.92 (current), envelope sensitivity well below 16 %, click response below that of true events.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- =============================================================== A3 REFERENCES -->
+<section>
+  <div class="kicker">Appendix</div>
+  <h2>References</h2>
+  <div class="body">
+    <div class="refs">
+      <p>M. Assran et al. Self-supervised learning from images with a joint-embedding predictive architecture. <i>CVPR</i>, 2023.</p>
+      <p>T. Chen, S. Kornblith, M. Norouzi, G. Hinton. A simple framework for contrastive learning of visual representations. <i>ICML</i>, 2020.</p>
+      <p>Z. Fei, M. Fan, J. Huang. A-JEPA: joint-embedding predictive architecture can listen. arXiv:2311.15830, 2023.</p>
+      <p>Q. Garrido, R. Balestriero, L. Najman, Y. LeCun. RankMe: assessing the downstream performance of pretrained self-supervised representations by their rank. <i>ICML</i>, 2023.</p>
+      <p>J.-B. Grill et al. Bootstrap your own latent: a new approach to self-supervised learning. <i>NeurIPS</i>, 2020.</p>
+      <p>K. He et al. Masked autoencoders are scalable vision learners. <i>CVPR</i>, 2022.</p>
+      <p>T. Heittola, A. Mesaros, T. Virtanen. Acoustic scene classification in DCASE 2020 challenge: generalization across devices and low complexity solutions. <i>DCASE Workshop</i>, 2020.</p>
+      <p>S. Hershey et al. The benefit of temporally-strong labels in audio event classification. <i>ICASSP</i>, 2021.</p>
+      <p>P.-Y. Huang et al. Masked autoencoders that listen. <i>NeurIPS</i>, 2022.</p>
+      <p>L. Jing, P. Vincent, Y. LeCun, Y. Tian. Understanding dimensional collapse in contrastive self-supervised learning. <i>ICLR</i>, 2022.</p>
+      <p>I. Kakogeorgiou et al. What to hide from your students: attention-guided masked image modeling. <i>ECCV</i>, 2022.</p>
+      <p>W. Kool, H. van Hoof, M. Welling. Stochastic beams and where to find them: the Gumbel-top-k trick for sampling sequences without replacement. <i>ICML</i>, 2019.</p>
+      <p>Y. LeCun. A path towards autonomous machine intelligence. <i>OpenReview</i>, 2022.</p>
+      <p>G. Li et al. SemMAE: semantic-guided masking for learning masked autoencoders. <i>NeurIPS</i>, 2022.</p>
+      <p>E. Littwin et al. How JEPA avoids noisy features: the implicit bias of deep linear self distillation networks. <i>NeurIPS</i>, 2024.</p>
+      <p>D. Niizumi et al. Masked modeling duo: learning representations by encouraging both networks to model the input. <i>ICASSP</i>, 2023.</p>
+      <p>K. J. Piczak. ESC: dataset for environmental sound classification. <i>ACM Multimedia</i>, 2015.</p>
+      <p>O. Roy, M. Vetterli. The effective rank: a measure of effective dimensionality. <i>EUSIPCO</i>, 2007.</p>
+      <p>A. Saeed, D. Grangier, N. Zeghidour. Contrastive learning of general-purpose audio representations. <i>ICASSP</i>, 2021.</p>
+      <p>J. Salamon, C. Jacoby, J. P. Bello. A dataset and taxonomy for urban sound research. <i>ACM Multimedia</i>, 2014.</p>
+      <p>F. Schmid, K. Koutini, G. Widmer. Efficient large-scale audio tagging via transformer-to-CNN knowledge distillation. <i>ICASSP</i>, 2023.</p>
+      <p>F. Schmid et al. Effective pre-training of audio transformers for sound event detection. <i>ICASSP</i>, 2025.</p>
+      <p>Y. Shi et al. Adversarial masking for self-supervised learning. <i>ICML</i>, 2022.</p>
+      <p>Y. Tian, X. Chen, S. Ganguli. Understanding self-supervised learning dynamics without contrastive pairs. <i>ICML</i>, 2021.</p>
+      <p>L. Tuncay, E. Labbé, E. Benetos, T. Pellegrini. Audio-JEPA: joint-embedding predictive architecture for audio representation learning. arXiv:2507.02915, 2025.</p>
+      <p>N. Turpault, R. Serizel, A. Parag Shah, J. Salamon. Sound event detection in domestic environments with weakly labeled data and soundscape synthesis. <i>DCASE Workshop</i>, 2019.</p>
+      <p>X-ARES: eXtensive Audio Representation and Evaluation Suite. github.com/jimbozhang/xares, 2025.</p>
+    </div>
+  </div>
+</section>
+
+<!-- =============================================================== A4 CURVES -->
+<section>
+  <div class="kicker">Appendix</div>
+  <h2>Training curves</h2>
+  <div class="body">
+    <img src="figures/val_curves.png" style="width:78%">
+    <p class="small center">Validation loss (left) and prediction variance (right) against training step. Blue: uniform. Orange: event-informed. Green: energy-only.</p>
+    <ul class="small">
+      <li>Each run is validated with its own masking rule, so the validation loss measures how hard its own targets are to predict. It is not a quality measure across runs, and it is noisy (the uniform run moves between 0.165 and 0.195 over its last checkpoints).</li>
+      <li>Final validation loss: 0.17 uniform, 0.23 event-informed, 0.24 energy-only. Event-informed and energy-only have similar validation loss but differ downstream, so target difficulty alone does not explain the gains.</li>
+      <li>Prediction variance on held-out clips stays above the uniform run (0.56 to 0.58 vs. 0.50 at the end): no sign of collapse.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- =============================================================== A5 EPN ROBUSTNESS -->
+<section>
+  <div class="kicker">Appendix</div>
+  <h2>How robust is the current EPN?</h2>
+  <div class="body">
+    <table class="text">
+      <tr><th>test (500 AS-Strong eval clips unless noted)</th><th>result</th><th>reading</th></tr>
+      <tr><td>event vs. background AUROC within 5 loudness bins</td><td>0.90 to 0.94</td><td>finds events at matched loudness</td></tr>
+      <tr><td>slow random volume envelope (±10 dB, below 1 Hz)</td><td>mean |change| 16 %; correlation 0.81 with the envelope</td><td>follows nuisance level changes</td></tr>
+      <tr><td>three 5 ms clicks in background-only columns</td><td>activity 0.42 &rarr; 0.84 (true events 0.73)</td><td>clicks attract activity</td></tr>
+      <tr><td>within-clip correlation with loudness (4,000 AS-20K clips)</td><td>median 0.66</td><td>mostly genuine (within-bin AUROC 0.92)</td></tr>
+    </table>
+    <p class="small">These are the numbers a new EPN has to beat: keep the AUROC near 0.92 while reducing the envelope sensitivity and the click response. Whether these flaws hurt downstream results is not yet known.</p>
+  </div>
+</section>
+
+<!-- =============================================================== A6 SWEEP -->
+<section>
+  <div class="kicker">Appendix</div>
+  <h2>Mask-strength sweep, fixed before training</h2>
+  <div class="body">
+    <table>
+      <tr><th>\((\beta_{\text{time}},\beta_{\text{freq}})\)</th><th>P(target | most active col.)</th><th>P(target | least active col.)</th><th>loudest / quietest half, active cols.</th><th>most active col. fully hidden</th><th>targets differing between draws</th></tr>
+      <tr><td style="white-space:nowrap">(0, 0) uniform</td><td>0.51</td><td>0.51</td><td>0.51 / 0.51</td><td>0 %</td><td>66 %</td></tr>
+      <tr><td>(2, 1)</td><td>0.66</td><td>0.30</td><td>0.72 / 0.54</td><td>6 %</td><td>60 %</td></tr>
+      <tr class="hl"><td style="white-space:nowrap">(3, 1.5), used</td><td>0.70</td><td>0.25</td><td>0.80 / 0.54</td><td>12 %</td><td>54 %</td></tr>
+      <tr><td>(4, 2)</td><td>0.73</td><td>0.21</td><td>0.85 / 0.54</td><td>15 %</td><td>49 %</td></tr>
+      <tr><td>(6, 3)</td><td>0.77</td><td>0.18</td><td>0.90 / 0.54</td><td>20 %</td><td>42 %</td></tr>
+    </table>
+    <p class="small">512 AS-20K clips, random \(\rho\); columns ranked by EPN activity; "differing" is the Jaccard distance between two draws (0.56 on the AS-Strong clips of slide 12). (6, 3) left too little randomness. An earlier multiplicative weighting \(1+\alpha\hat s_t\) stayed too close to uniform. (3, 1.5) was chosen between the two, before any downstream result existed.</p>
+  </div>
+</section>
+
+</div></div>
+
+<script src="lib/reveal/reveal.js"></script>
+<script src="lib/reveal/plugin/notes/notes.js"></script>
+<script src="lib/reveal/plugin/math/math.js"></script>
+<script>
+  // Footer (author, short title, page) on every slide except those marked data-nofooter.
+  const AUTHOR = "[Your name]", SHORT = "Event-Informed Masking for Audio-JEPA";
+  const slides = [...document.querySelectorAll(".reveal .slides > section")];
+  slides.forEach((s, i) => {
+    if (s.hasAttribute("data-nofooter")) return;
+    s.insertAdjacentHTML("beforeend",
+      `<div class="footer"><span class="f-left">${AUTHOR}</span><span class="f-mid">${SHORT}</span>` +
+      `<span class="f-right">${i + 1} / ${slides.length}</span></div>`);
+  });
+  Reveal.initialize({
+    width: 1280, height: 720, margin: 0.04, center: false,
+    hash: true, progress: true, slideNumber: false, controls: false,
+    transition: "none", backgroundTransition: "none",
+    katex: {
+      local: "lib/katex",
+      delimiters: [{ left: "$$", right: "$$", display: true }, { left: "\\(", right: "\\)", display: false }],
+      ignoredTags: ["script", "noscript", "style", "textarea", "pre"]
+    },
+    plugins: [RevealMath.KaTeX, RevealNotes]
+  });
+</script>
+</body>
+</html>

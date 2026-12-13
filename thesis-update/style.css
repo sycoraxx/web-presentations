@@ -1,0 +1,122 @@
+/* Academic theme for reveal.js: serif titles, Beamer-like blocks, slim footer. Fonts and KaTeX are vendored in lib/. */
+@font-face { font-family: "Source Sans 3"; font-weight: 400; src: url(lib/fonts/source-sans-3-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 400; font-style: italic; src: url(lib/fonts/source-sans-3-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 600; src: url(lib/fonts/source-sans-3-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 700; src: url(lib/fonts/source-sans-3-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 500; src: url(lib/fonts/source-serif-4-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 600; src: url(lib/fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 700; src: url(lib/fonts/source-serif-4-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+  --navy: #1f3a5f;
+  --navy-light: #e8eef5;
+  --ink: #1d1d1f;
+  --muted: #5f6670;
+  --rule: #d5dbe3;
+  --event: #f47230;   /* same hues as the result charts */
+  --random: #257de0;
+  --energy: #00a383;
+  --released: #d9628f;
+  --r-main-font: "Source Sans 3", "Helvetica Neue", Arial, sans-serif;
+  --r-heading-font: "Source Serif 4", Georgia, serif;
+  --r-main-font-size: 27px;
+  --r-main-color: var(--ink);
+  --r-heading-color: var(--navy);
+  --r-link-color: var(--random);
+}
+
+/* ---------- slide frame ---------- */
+.reveal .slides { text-align: left; }
+.reveal .slides > section { height: 100%; padding: 0 !important; box-sizing: border-box; }
+.reveal .slides > section > .body { position: absolute; top: 92px; left: 52px; right: 52px; bottom: 54px; }
+.reveal h2 {
+  position: absolute; top: 22px; left: 52px; right: 52px; margin: 0; padding-bottom: 10px;
+  font-size: 1.42em; font-weight: 600; letter-spacing: -0.005em; text-transform: none; line-height: 1.15;
+  border-bottom: 2px solid var(--navy);
+}
+.reveal .kicker {
+  position: absolute; top: 4px; left: 52px; font-size: 0.52em; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--muted); font-weight: 600;
+}
+.reveal h3 { font-size: 0.92em; font-weight: 600; text-transform: none; margin: 0.2em 0 0.35em; }
+.reveal .footer {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex;
+  font-size: 0.5em; color: #fff; line-height: 30px;
+}
+.reveal .footer span { padding: 0 18px; white-space: nowrap; }
+.reveal .footer .f-left { background: var(--navy); flex: 0 0 26%; }
+.reveal .footer .f-mid { background: #2f5180; flex: 1; text-align: center; }
+.reveal .footer .f-right { background: var(--navy); flex: 0 0 12%; text-align: right; }
+
+/* ---------- text ---------- */
+.reveal p { margin: 0.3em 0; line-height: 1.38; }
+.reveal ul, .reveal ol { display: block; margin: 0.2em 0 0.2em 1.1em; }
+.reveal li { margin: 0.22em 0; line-height: 1.34; }
+.reveal li::marker { color: var(--navy); }
+.reveal .small { font-size: 0.8em; }
+.reveal .tiny { font-size: 0.68em; color: var(--muted); }
+.reveal .muted { color: var(--muted); }
+.reveal .center { text-align: center; }
+.reveal .ev { color: var(--event); font-weight: 700; }
+.reveal .rnd { color: var(--random); font-weight: 700; }
+.reveal .en { color: var(--energy); font-weight: 700; }
+.reveal .rel { color: var(--released); font-weight: 700; }
+.reveal img { display: block; margin: 0.2em auto; }
+.reveal .cols { display: flex; gap: 36px; align-items: flex-start; }
+.reveal .cols > * { flex: 1; min-width: 0; }
+.reveal .cite { color: var(--muted); font-size: 0.85em; }
+.reveal .ref {
+  position: absolute; left: 0; right: 0; bottom: -6px; font-size: 0.55em; color: var(--muted);
+  border-top: 1px solid var(--rule); padding-top: 4px; line-height: 1.35;
+}
+.reveal .fig-caption { font-size: 0.56em; color: var(--muted); text-align: center; margin-top: 2px; }
+
+/* ---------- Beamer-like blocks ---------- */
+.reveal .block { margin: 0.45em 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+.reveal .block > .bt { background: var(--navy); color: #fff; font-weight: 600; padding: 3px 12px; font-size: 0.85em; }
+.reveal .block > .bb { background: var(--navy-light); padding: 6px 12px; font-size: 0.86em; }
+.reveal .block.alert > .bt { background: #b5481a; }
+.reveal .block.alert > .bb { background: #fbeee6; }
+.reveal .block.example > .bt { background: #3d6b4f; }
+.reveal .block.example > .bb { background: #eaf2ec; }
+.reveal .block.plain > .bt { background: #6b7280; }
+.reveal .block.plain > .bb { background: #f3f4f6; }
+.reveal .block p { margin: 0.15em 0; }
+
+/* ---------- tables ---------- */
+.reveal table { font-size: 0.68em; margin: 0.35em auto; border-collapse: collapse; }
+.reveal table th, .reveal table td { padding: 4px 12px; border: none; text-align: center; }
+.reveal table thead th, .reveal table tr:first-child th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-weight: 600; }
+.reveal table tr:last-child td { border-bottom: 2px solid var(--ink); }
+.reveal table td:first-child, .reveal table th:first-child { text-align: left; }
+.reveal table tr.hl td { background: #fff1e8; }
+.reveal table tr.delta td { border-top: 1px solid var(--rule); font-style: italic; }
+
+/* ---------- math ---------- */
+.reveal .katex { font-size: 1.05em; }
+.reveal .katex-display { margin: 0.35em 0; }
+.reveal .katex-display > .katex { font-size: 1.1em; }
+.reveal .eq-small .katex-display > .katex { font-size: 0.98em; }
+
+/* ---------- title slide ---------- */
+.reveal .title-slide .body { top: 120px; }
+.reveal .title-slide h1 {
+  font-family: var(--r-heading-font); color: var(--navy); font-size: 2.05em; font-weight: 600;
+  text-transform: none; line-height: 1.12; margin: 0 0 0.35em; letter-spacing: -0.01em;
+}
+.reveal .title-slide .subtitle { font-family: var(--r-heading-font); font-style: italic; font-size: 1.0em; color: #34495e; }
+.reveal .title-slide .rule { height: 3px; background: var(--navy); width: 120px; margin: 1.1em 0; }
+.reveal .title-slide .who { font-size: 0.92em; line-height: 1.5; }
+
+/* ---------- pipeline diagram ---------- */
+.reveal .pipe { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0.5em 0 0.7em; font-size: 0.72em; }
+.reveal .pipe .n { border: 2px solid var(--navy); border-radius: 4px; padding: 8px 12px; text-align: center; background: #fff; line-height: 1.25; }
+.reveal .pipe .n.frozen { border-style: dashed; background: #f6f8fb; }
+.reveal .pipe .n.new { border-color: var(--event); background: #fff4ec; }
+.reveal .pipe .a { color: var(--navy); font-size: 1.4em; }
+
+/* references slide */
+.reveal .refs { font-size: 0.5em; line-height: 1.3; columns: 2; column-gap: 36px; }
+.reveal .refs p { margin: 0 0 0.45em; break-inside: avoid; padding-left: 1.2em; text-indent: -1.2em; }
+.reveal table.text td, .reveal table.text th { text-align: left; }
+.reveal .figwrap { width: 73%; margin: 0 auto; }
