@@ -40,13 +40,13 @@
 }
 .reveal h3 { font-size: 0.92em; font-weight: 600; text-transform: none; margin: 0.2em 0 0.35em; }
 .reveal .footer {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex;
-  font-size: 0.5em; color: #fff; line-height: 30px;
+  position: absolute; left: 52px; right: 52px; bottom: 0; height: 30px; display: flex;
+  font-size: 0.5em; color: var(--muted); line-height: 30px; border-top: 1px solid var(--rule);
 }
-.reveal .footer span { padding: 0 18px; white-space: nowrap; }
-.reveal .footer .f-left { background: var(--navy); flex: 0 0 26%; }
-.reveal .footer .f-mid { background: #2f5180; flex: 1; text-align: center; }
-.reveal .footer .f-right { background: var(--navy); flex: 0 0 12%; text-align: right; }
+.reveal .footer span { white-space: nowrap; }
+.reveal .footer .f-left { flex: 0 0 34%; font-style: italic; color: #8a9099; }
+.reveal .footer .f-mid { flex: 1; text-align: center; }
+.reveal .footer .f-right { flex: 0 0 12%; text-align: right; }
 
 /* ---------- text ---------- */
 .reveal p { margin: 0.3em 0; line-height: 1.38; }
